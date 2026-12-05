@@ -74,8 +74,9 @@ static void pick_chip(io_service_t svc)
    const char *e = getenv("MESBOOT_CHIP");
    if (e && !strcmp(e, "phoenix")) chip = &rdna3_chip_phoenix;
    else if (e && !strcmp(e, "strix-point")) chip = &rdna3_chip_strix_point;
+   else if (e && !strcmp(e, "krackan")) chip = &rdna3_chip_krackan;
    else chip = rdna3_chip_for_pci(pci_device_id(svc));
-   if (!chip) { fprintf(stderr, "mesboot: unknown GPU 0x%04x (set MESBOOT_CHIP=phoenix|strix-point)\n", pci_device_id(svc)); exit(1); }
+   if (!chip) { fprintf(stderr, "mesboot: unknown GPU 0x%04x (set MESBOOT_CHIP=phoenix|strix-point|krackan)\n", pci_device_id(svc)); exit(1); }
    if (!chip->verified_on_hardware) fprintf(stderr, "mesboot: %s has never been brought up on hardware\n", chip->name);
 }
 
@@ -254,7 +255,7 @@ static void gart(void)
    // try13, cause not found) and without the redirect that stalls the gfx queue (try7) - phxboot's full.sh passes an
    // empty FAULT_DEFAULT. FAULT_DEFAULT=0/1 overrides; Phoenix keeps its old default (off).
    const char *fde = getenv("FAULT_DEFAULT");
-   const int fd = (fde && *fde) ? *fde != '0' : chip->id == RDNA3_CHIP_STRIX_POINT;
+   const int fd = (fde && *fde) ? *fde != '0' : rdna3_is_gc115(chip);
    wr(SEG0(0x15c4), fd ? 0x3ffffffc : 0x00000002);
    wr(SEG0(0x15ce), 0xffffffff); wr(SEG0(0x15cf), 0x0000000f); wr(SEG0(0x15d0), 0);  // identity aperture LOW/HIGH (disabled)
    wr(SEG0(0x167f), 0x1859);                 // GCMC_VM_MX_L1_TLB_CNTL
@@ -730,7 +731,7 @@ static void sched_test(void)
    // Without them the firmware keeps a garbage fence address: try7..try9's VMID 0 CPG read of an unmapped page at the
    // first gfx IB and at every new VMID context, constant within a boot (CP_GFX_ERROR.SUA_ERROR). Strix only by default
    // (Phoenix runs without it); MESBOOT_RSRC1=0/1 overrides.
-   const int rsrc1 = getenv("MESBOOT_RSRC1") ? env_on("MESBOOT_RSRC1") : chip->id == RDNA3_CHIP_STRIX_POINT;
+   const int rsrc1 = getenv("MESBOOT_RSRC1") ? env_on("MESBOOT_RSRC1") : rdna3_is_gc115(chip);
    if (rsrc1) {
       for (int i = 0; i < 1024; i++) vw(MES_RES1 + i * 4, 0);
       union MESAPI_SET_HW_RESOURCES_1 r1;
@@ -872,7 +873,7 @@ static const char *kDelta[6] = {"nothing (control: does a new VMID fault?)", "RL
 // latched GCVM fault address in one register or a lo/hi pair (as is, <<8 for 256-byte bases, <<12 for page numbers)
 static void cpscan(const char *tag, uint32_t *save, const uint32_t *prev)
 {
-   if (chip->id != RDNA3_CHIP_STRIX_POINT) { printf("cpscan: the table is GC 11.5 only\n"); return; }
+   if (!rdna3_is_gc115(chip)) { printf("cpscan: the table is GC 11.5 only\n"); return; }
    const unsigned n = sizeof(kCpRegsGc115) / sizeof(kCpRegsGc115[0]);
    static uint32_t v[sizeof(kCpRegsGc115) / sizeof(kCpRegsGc115[0])];
    unsigned shown = 0;

@@ -29,7 +29,7 @@
 			<key>IOMatchCategory</key>
 			<string>IOAccelerator</string>
 			<key>IOPCIPrimaryMatch</key>
-			<string>0x19001002 0x150E1002</string>
+			<string>0x19001002 0x150E1002 0x11141002</string>
 			<key>IOProbeScore</key>
 			<integer>100</integer>
 			<key>IOPropertyMatch</key>
@@ -53,7 +53,7 @@
 			<key>IOMatchCategory</key>
 			<string>IOFramebuffer</string>
 			<key>IOPCIPrimaryMatch</key>
-			<string>0x19001002 0x150E1002</string>
+			<string>0x19001002 0x150E1002 0x11141002</string>
 			<key>IOProbeScore</key>
 			<integer>60000</integer>
 			<key>IOProviderClass</key>

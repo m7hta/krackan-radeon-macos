@@ -118,7 +118,7 @@ static struct sysctl_oid *const kFbOids[] = { &sysctl__debug_phxfb_remeasure, &s
 static void phxVblLockSetup(IOPCIDevice *pci) {
     if (gVblOtgMap || !pci) return;
     const rdna3_chip *chip = rdna3_chip_for_pci(pci->configRead16(kIOPCIConfigDeviceID));
-    if (!chip || chip->id != RDNA3_CHIP_STRIX_POINT) return;
+    if (!chip || !rdna3_is_gc115(chip)) return;
     const uint32_t posReg = RDNA3_DCN_SEG2 + 0x1b4au;
     const uint32_t vblkReg = RDNA3_DCN_SEG2 + 0x1b38u;
     IOMemoryMap *mm = pci->mapDeviceMemoryWithRegister(kIOPCIConfigBaseAddress5);

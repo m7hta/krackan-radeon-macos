@@ -15,6 +15,7 @@
 
 #include <stdint.h>
 #include <stddef.h>
+#include <string.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -32,6 +33,7 @@ enum rdna3_chip_id {
     RDNA3_CHIP_UNKNOWN = 0,
     RDNA3_CHIP_PHOENIX = 1,      /* GC 11.0.1, PSP 13.0.4, SMU 13.0.4, SDMA 6.0.1, DCN 3.1.4 */
     RDNA3_CHIP_STRIX_POINT = 2,  /* GC 11.5.0, PSP 14.0.0, SMU 14.0.0, SDMA 6.1.0, DCN 3.5.0 */
+    RDNA3_CHIP_KRACKAN = 3,      /* GC 11.5.2, PSP 14.0.4, SMU 14.0.3, SDMA 6.1.2, DCN 3.5.x */
 };
 
 /* GCVM / GCMC registers the GART, the per-VMID page tables and the TLB flushes use. GCMC_VM_FB_OFFSET (0x15a7) and
@@ -159,11 +161,62 @@ static const struct rdna3_chip rdna3_chip_strix_point = {
     1,
 };
 
+/* Krackan Point (Radeon 840M/860M, GC 11.5.2, PCI 1002:1114). Linux carries no gc_11_5_2_offset.h: gfx1152 uses
+ * the gc_11_5_0 register map, so the GCVM/OTG block is Strix Point's. The IP-discovery bases below were read from
+ * a ThinkPad E14 Gen 8 (Ryzen AI 7 450, 1002:1114) at /sys/class/drm/card1/device/ip_discovery and match the 880M's
+ * numbers exactly. MMHUB 3.3.0 (same as Strix), PSP 14.0.4, SMU 14.0.3, SDMA 6.1.2.
+ *
+ * verified_on_hardware = 0: never booted under macOS. PhxBringup will refuse to start it without -phxexperimental. */
+static const struct rdna3_chip rdna3_chip_krackan = {
+    RDNA3_CHIP_KRACKAN, "krackan", 0x1114, (11u << 16) | (5u << 8) | 2u, 0x00000242,
+    "AMD Radeon 840M/860M", "krackan1", "gc_11_5_2", "sdma_6_1_2.bin", "psp_14_0_4_toc.bin",
+    0,                           /* nbio_7_11_x keeps the remap beyond BAR5, as on Strix Point */
+    0x0d20u + 0x00f7u,           /* BIF_BX_PF1_HDP_MEM_COHERENCY_FLUSH_CNTL (NBIF 7.11.x seg2 0xf7) */
+    RDNA3_MMHUB_SEG1 + 0x09ecu, RDNA3_MMHUB_SEG1 + 0x09edu, RDNA3_MMHUB_SEG1 + 0x09d7u,   /* mmhub_3_3_0 */
+    {
+        RDNA3_GCVM_(0x15c0), RDNA3_GCVM_(0x15c1), RDNA3_GCVM_(0x15c2), RDNA3_GCVM_(0x15d8), RDNA3_GCVM_(0x15de),
+        RDNA3_GCVM_(0x15c8), RDNA3_GCVM_(0x15c9), RDNA3_GCVM_(0x15cc),
+        RDNA3_GCVM_(0x15cd), RDNA3_GCVM_(0x15ce),
+        RDNA3_GCVM_(0x15cf), RDNA3_GCVM_(0x15d0),
+        RDNA3_GCVM_(0x15d2), RDNA3_GCVM_(0x15d3), RDNA3_GCVM_(0x15d4),
+        RDNA3_GCVM_(0x167e), RDNA3_GCVM_(0x167f), RDNA3_GCVM_(0x1680),
+        RDNA3_GCVM_(0x1681), RDNA3_GCVM_(0x1682),
+        RDNA3_GCVM_(0x15a8), RDNA3_GCVM_(0x15a9),
+        RDNA3_GCVM_(0x1683),
+        RDNA3_GCVM_(0x167c), RDNA3_GCVM_(0x167d),
+        RDNA3_GCVM_(0x168c),
+        RDNA3_GCVM_(0x16af),
+        RDNA3_GCVM_(0x16c1),
+        RDNA3_GCVM_(0x16d3),
+        RDNA3_GCVM_(0x16f7),
+        RDNA3_GCVM_(0x1717),
+        RDNA3_GCVM_(0x1737),
+    },
+    { RDNA3_OTG_(0x1b2a), RDNA3_OTG_(0x1b2f), RDNA3_OTG_(0x1b43), RDNA3_OTG_(0x1b4d) },
+    /* this machine's ip_discovery: GC, MMHUB, OSSSYS instance 0 bases 0..4 */
+    { { 0x1260, 0xA000, 0x2402C00, 0x3C02C000, 0 }, { 0x13200, 0x1A000, 0x2408800, 0x3C088000, 0 },
+      { 0x10A0, 0x240A000, 0x3C0A0000, 0, 0 } },
+    0,
+};
+
+/* Everything gated on GC 11.5 rather than on a specific board: Krackan is the same register generation as Strix
+ * Point, so every 11.5-only path applies to it too. */
+static inline int rdna3_is_gc115(const struct rdna3_chip *chip) {
+    return chip && (chip->id == RDNA3_CHIP_STRIX_POINT || chip->id == RDNA3_CHIP_KRACKAN);
+}
+
+/* Same test for a chip name read back from the kext's "phx-chip" property, for the userspace tools that only
+ * have the string. */
+static inline int rdna3_name_is_gc115(const char *name) {
+    return name && (!strcmp(name, "strix-point") || !strcmp(name, "krackan"));
+}
+
 /* The profile for a PCI device ID (vendor 0x1002), or NULL for a GPU nullarc does not know. */
 static inline const struct rdna3_chip *rdna3_chip_for_pci(uint16_t device_id) {
     switch (device_id) {
     case 0x1900: return &rdna3_chip_phoenix;   /* the reference machine; other Phoenix IDs are untested */
     case 0x150E: return &rdna3_chip_strix_point;
+    case 0x1114: return &rdna3_chip_krackan;
     default: return NULL;
     }
 }
@@ -172,6 +225,7 @@ static inline const struct rdna3_chip *rdna3_chip_for_pci(uint16_t device_id) {
 static inline const struct rdna3_chip *rdna3_chip_for_gc(uint32_t gc_version) {
     if (gc_version == rdna3_chip_phoenix.gc_version) return &rdna3_chip_phoenix;
     if (gc_version == rdna3_chip_strix_point.gc_version) return &rdna3_chip_strix_point;
+    if (gc_version == rdna3_chip_krackan.gc_version) return &rdna3_chip_krackan;
     return NULL;
 }
 
