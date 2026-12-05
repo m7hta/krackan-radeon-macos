@@ -51,7 +51,7 @@ FW_MANIFEST=(
     "gc_11_5_2_me.bin:cab2999186d26c0e9a3d46b5a43d2854d88be880cb764c096ad2b43038566384"
     "gc_11_5_2_mec.bin:9691d7bff5d2c933d8eecb7d171635612a76a2dd1441cffcd65a8a02bdb5a2c5"
     "gc_11_5_2_mes1.bin:b1bae04df479014e601c8a67ea17befd81ab67fd9300aa604085172ef816b9e8"
-    "gc_11_5_2_mes_2.bin:cb5cd48191809aa8a2290a79d5e3fc2a540b2ed1f57a753c2f0f28915743d1cd"
+    "gc_11_5_2_mes_2.bin:7b2d6c90a29308d6c7f4df5a990a39ca2863983af77b7df0c6a8c4ec8e7b476e"
     "gc_11_5_2_pfp.bin:baee1456dd1800cdaedd4998c2dd7d76cdc0cf0ec928679fe67b02485905ea2c"
     "gc_11_5_2_rlc.bin:c9ad70b8ac309257cb8929bb6b4efa6b551ec1e5229d7a419332a9797f31fc9e"
     "psp_14_0_4_toc.bin:bbb69c7d83f4400abdd644a9f16238ed0d35d453a2fcf57796ae70e1cd258d7d"
@@ -59,7 +59,15 @@ FW_MANIFEST=(
 )
 
 compute_sha256() {
-    shasum -a 256 "$1" | awk '{print $1}'
+    # shasum ships with macOS; Linux has sha256sum and busybox has neither name
+    # consistently. Try each so the script runs on both sides of the port.
+    if command -v shasum >/dev/null 2>&1; then
+        shasum -a 256 "$1" | awk '{print $1}'
+    elif command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    else
+        openssl dgst -sha256 "$1" | awk '{print $NF}'
+    fi
 }
 
 fetch_one_blob() {
