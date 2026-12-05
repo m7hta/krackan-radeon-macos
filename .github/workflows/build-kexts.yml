@@ -1,0 +1,52 @@
+name: build-kexts
+
+# Builds the three GPU kexts on a real macOS x86_64 runner.
+# macos-13 is retired; macos-15-intel is the remaining Intel image (until Aug 2027).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: |
+          xcode-select -p
+          clang --version
+          echo "SDK: $(xcrun --show-sdk-path)"
+          uname -m
+
+      - name: Build PhxBringup
+        working-directory: kernel/PhxBringup
+        run: |
+          mkdir -p build
+          zsh ./build.sh
+
+      - name: Build PhxAccel
+        working-directory: kernel/PhxAccel
+        run: |
+          mkdir -p build
+          zsh ./build.sh
+
+      - name: Build StrixAMDFB
+        working-directory: kernel/StrixAMDFB
+        run: make
+
+      - name: Report artifacts
+        run: |
+          find . -name '*.kext' -maxdepth 5 -type d -print
+          du -sh kernel/*/build 2>/dev/null || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: kexts
+          path: |
+            kernel/PhxBringup/build/PhxBringup.kext
+            kernel/PhxAccel/build/PhxAccel.kext
+            kernel/StrixAMDFB/build/StrixAMDFB.kext
+          if-no-files-found: warn

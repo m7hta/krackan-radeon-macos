@@ -29,7 +29,7 @@
 			<key>IOMatchCategory</key>
 			<string>PhxBringup</string>
 			<key>IOPCIMatch</key>
-			<string>0x19001002 0x150E1002</string>
+			<string>0x19001002 0x150E1002 0x11141002</string>
 			<key>IOProbeScore</key>
 			<integer>0</integer>
 			<key>IOProviderClass</key>

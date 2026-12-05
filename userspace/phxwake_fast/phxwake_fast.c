@@ -197,6 +197,8 @@ static int open_kext(void)
     uint16_t devid = pci_device_id(svc);
     if (!strcmp(kext_chip, "strix-point"))
         chip = &rdna3_chip_strix_point;
+    else if (!strcmp(kext_chip, "krackan"))
+        chip = &rdna3_chip_krackan;
     else
         chip = rdna3_chip_for_pci(devid);
 
@@ -399,7 +401,7 @@ static void vzero(uint64_t off, uint64_t bytes)
 
 static int step_psp_and_smu(const char *gpu_dir)
 {
-    if (strcmp(kext_chip, "strix-point") != 0 || chip->id != RDNA3_CHIP_STRIX_POINT) {
+    if (!rdna3_name_is_gc115(kext_chip) || !rdna3_is_gc115(chip)) {
         fprintf(stderr, "phxwake_fast: unsupported chip '%s'\n", kext_chip);
         return -1;
     }

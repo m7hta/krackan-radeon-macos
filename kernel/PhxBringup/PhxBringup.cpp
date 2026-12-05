@@ -1621,7 +1621,7 @@ void PhxBringup::readFbLayout() {
         fCursorOff = kCursorReserveOff;
     else
         fCursorOff = 0ull;
-    if (chip->id == RDNA3_CHIP_STRIX_POINT) {
+    if (rdna3_is_gc115(chip)) {
         if (fbSize >= 0x40000000ull)
             fTmrOff = fbSize - 0x20000000ull;
         else if (fbSize > 0x0A000000ull)
@@ -3000,7 +3000,7 @@ void PhxBringup::gpuBusySplit(int32_t wsPid, bool *wsBusyOut, bool *nonWsBusyOut
 void PhxBringup::noteOtgVblSample() {
     const uint64_t nowAbs = mach_absolute_time();
     __atomic_store_n(&lastScanoutPipe0Abs, nowAbs, __ATOMIC_RELEASE);
-    if (!mmioBase || !chip || chip->id != RDNA3_CHIP_STRIX_POINT || __atomic_load_n(&suspended, __ATOMIC_ACQUIRE))
+    if (!mmioBase || !chip || !rdna3_is_gc115(chip) || __atomic_load_n(&suspended, __ATOMIC_ACQUIRE))
         return;
     const uint32_t otgCtl = rreg(chip->otg0.control);
     if (otgCtl == 0xFFFFFFFFu || (otgCtl & 1u) == 0u)
@@ -3049,7 +3049,7 @@ void PhxBringup::noteOtgVblSample() {
 bool PhxBringup::timeToNextVblUs(uint64_t *remainingUsOut, uint64_t *periodUsOut) const {
     int periodCfg = __atomic_load_n(&gVblPeriodUs, __ATOMIC_ACQUIRE);
     uint64_t periodUs = (periodCfg >= 2000 && periodCfg <= 50000) ? static_cast<uint64_t>(periodCfg) : 8333ull;
-    if (mmioBase && chip && chip->id == RDNA3_CHIP_STRIX_POINT && !__atomic_load_n(&suspended, __ATOMIC_ACQUIRE)) {
+    if (mmioBase && chip && rdna3_is_gc115(chip) && !__atomic_load_n(&suspended, __ATOMIC_ACQUIRE)) {
         const uint32_t otgCtl = rreg(chip->otg0.control);
         if (otgCtl != 0xFFFFFFFFu && (otgCtl & 1u) != 0u) {
             const uint32_t vtotVal = (rreg(chip->otg0.v_total) & 0x7FFFu) + 1u;
@@ -3322,7 +3322,7 @@ IOReturn PhxBringup::gpuSubmit(uint32_t handle, bool gfx, const uint64_t *ibVa, 
 // is polled like the other queues'. The write pointer goes to UVD_RB_WPTR, not a doorbell: under DPG that write wakes VCN
 // (`mesboot vcn ringtest`, round 49).
 IOReturn PhxBringup::adoptVcn(const uint64_t in[5]) {
-    if (!fbAper || !mmio || !fbMcBase || !gpuLock || chip->id != RDNA3_CHIP_STRIX_POINT)
+    if (!fbAper || !mmio || !fbMcBase || !gpuLock || !rdna3_is_gc115(chip))
         return kIOReturnNotReady;
     GpuQueue &q = gq[2];
     if (in[0] == 0) {                                  // give the ring back (mesboot vcn down follows), once idle
@@ -4141,7 +4141,7 @@ IOReturn PhxBringup::scanoutCopy(IOMemoryDescriptor *src, uint64_t bytes, uint64
 IOReturn PhxBringup::scanoutCopyPipe(uint32_t pipeIdx, IOMemoryDescriptor *src, uint64_t bytes, uint64_t staticOffIn,
                                      const ScanArgs *chk, int32_t explicitPid, uint64_t explicitSeq, uint64_t *usOut) {
     *usOut = 0;
-    if (chip->id != RDNA3_CHIP_STRIX_POINT)
+    if (!rdna3_is_gc115(chip))
         return kIOReturnUnsupported;
     if (pipeIdx >= kScanPipeCount)
         return kIOReturnBadArgument;
@@ -4758,7 +4758,7 @@ IOReturn PhxBringup::ackHdmiModeReq(const phx_hdmi_mode_req &inReq, phx_hdmi_mod
 
 int PhxBringup::scanoutSelftest() {
     static constexpr uint64_t kBytes = 1u << 20;
-    if (chip->id != RDNA3_CHIP_STRIX_POINT || !gpuReady() || !sdmaLock)
+    if (!rdna3_is_gc115(chip) || !gpuReady() || !sdmaLock)
         return 4;
     if (__atomic_load_n(&sdmaBroken, __ATOMIC_ACQUIRE) != nullptr)
         return 3;
@@ -4905,7 +4905,7 @@ int PhxBringup::dmcubDump(struct sysctl_req *req) {
     const uint64_t total = 16 + kRegs * 4 + kWin;
     if (!req->oldptr)
         return SYSCTL_OUT(req, nullptr, total);   // size query
-    if (!mmio || chip->id != RDNA3_CHIP_STRIX_POINT || !fbMcBase || !fbPhys)
+    if (!mmio || !rdna3_is_gc115(chip) || !fbMcBase || !fbPhys)
         return ENODEV;
     uint8_t *buf = static_cast<uint8_t *>(IOMalloc(total));
     if (!buf)
@@ -5077,7 +5077,7 @@ IOReturn PhxBringup::pspRing(uint32_t op, uint64_t carveOffset, uint64_t out[4])
     IOReturn r = kIOReturnSuccess;
     // Phoenix's TMR sits at 20 MiB; Strix's is 512 MiB below the top of VRAM, so there the ring may go anywhere below
     // fw_buf: bringup5.sh puts it at 48 MiB, out of a 3072x1920 firmware frame at offset 0 (build 37)
-    const uint64_t ringLimit = chip->id == RDNA3_CHIP_STRIX_POINT ? PHX_VRAM_FWBUF_OFF : PHX_VRAM_TMR_OFF;
+    const uint64_t ringLimit = rdna3_is_gc115(chip) ? PHX_VRAM_FWBUF_OFF : PHX_VRAM_TMR_OFF;
     IOLockLock(smuLock);
     if (op == 1) {
         if (ringMc) {
@@ -5275,13 +5275,13 @@ IOReturn PhxBringup::pspCtl(uint32_t op, uint32_t arg, uint64_t out[4]) {
     IOReturn r;
     if (!ringMc) {
         r = kIOReturnNotReady;
-    } else if (op == 1 && chip->id == RDNA3_CHIP_STRIX_POINT &&
+    } else if (op == 1 && rdna3_is_gc115(chip) &&
                (!arg || arg > 0x10000000u || fbSize < 0x20000000ull)) {
         r = kIOReturnBadArgument;    // Strix: pass the LOAD_TOC response's tmr_size (0x8900000 on the 880M)
     } else if (op == 1) {
         uint32_t size = arg ? arg : 0x400000u;
         bool tmrLayoutOk = true;
-        if (chip->id == RDNA3_CHIP_STRIX_POINT) {
+        if (rdna3_is_gc115(chip)) {
             if (fbSize >= 0x40000000ull) {
                 size = (size + 0xFFFFFu) & ~0xFFFFFu;
                 tmrOff = fbSize - 0x20000000ull;
