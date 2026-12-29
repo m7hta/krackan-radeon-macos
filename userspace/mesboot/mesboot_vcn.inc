@@ -290,7 +290,7 @@ static int vcn_held_by_kext(void)
 
 static int vcn_cmd(int argc, char **argv)
 {
-   if (chip->id != RDNA3_CHIP_STRIX_POINT) { fprintf(stderr, "mesboot vcn: Strix Point (VCN 4.0.5) only\n"); return 1; }
+   if (!rdna3_is_gc115(chip)) { fprintf(stderr, "mesboot vcn: GC 11.5 (VCN 4.0.5) only\n"); return 1; }
    vcn_fb_start = (uint64_t)(rd_abs(MMMC_VM_FB_LOCATION_BASE) & 0xffffff) << 24;
    const char *op = argc > 2 ? argv[2] : "status";
    if (!strcmp(op, "status")) { vcn_status("now"); printf("  PhxBringup holds the ring: %s\n", vcn_held_by_kext() ? "yes" : "no"); return 0; }

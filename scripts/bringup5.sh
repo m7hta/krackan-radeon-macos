@@ -30,14 +30,16 @@ CHIP="${CHIP:-$(ioreg -rc PhxBringup -d1 | sed -n 's/.*"phx-chip" = "\(.*\)".*/\
 CHIP="${CHIP:-phoenix}"
 echo "== chip: ${CHIP} =="
 case "${CHIP}" in
-    phoenix|strix-point) ;;
+    phoenix|strix-point|krackan) ;;
     *) echo "unknown chip ${CHIP}"; exit 1 ;;
 esac
 
 PSP_RING=0x1100000
 KEXT_BUILD="$(read_kprop phx-build)"
-if [ "${CHIP}" = "strix-point" ] && [ -n "${KEXT_BUILD}" ] && [ "${KEXT_BUILD}" -ge 37 ] 2>/dev/null; then
-    PSP_RING=0x3000000
+if [ "${CHIP}" = "strix-point" ] || [ "${CHIP}" = "krackan" ]; then
+    if [ -n "${KEXT_BUILD}" ] && [ "${KEXT_BUILD}" -ge 37 ] 2>/dev/null; then
+        PSP_RING=0x3000000
+    fi
 fi
 echo "== PSP ring at ${PSP_RING} =="
 PSP_RESP=$((PSP_RING + 0x4000 + 864))
@@ -67,8 +69,16 @@ TOC_MC=$((FB_MC_EFF + 0x04000000))
 TOC_LO=$(printf '0x%x' $((TOC_MC & 0xFFFFFFFF)))
 TOC_HI=$(printf '0x%x' $((TOC_MC >> 32)))
 
-if [ "${CHIP}" = "strix-point" ]; then
-    run_phxctl stage "${FW_DIR}/psp_14_0_0_toc.bin" 256 2304 0x0 >/dev/null
+if [ "${CHIP}" = "strix-point" ] || [ "${CHIP}" = "krackan" ]; then
+    FW_TOC=psp_14_0_0_toc.bin
+    FW_GC=gc_11_5_0
+    FW_SDMA=sdma_6_1_0.bin
+    if [ "${CHIP}" = "krackan" ]; then
+        FW_TOC=psp_14_0_4_toc.bin
+        FW_GC=gc_11_5_2
+        FW_SDMA=sdma_6_1_2.bin
+    fi
+    run_phxctl stage "${FW_DIR}/${FW_TOC}" 256 2304 0x0 >/dev/null
     toc_res="$(run_phxctl raw 0x20 "${TOC_LO}" "${TOC_HI}" 0x900 0 0 0)"
     [ "$(echo "${toc_res}" | extract_status)" = "0x00000000" ] || die "LOAD_TOC: ${toc_res}"
     TMR_SIZE="$(run_phxctl vram "${PSP_RESP}" 8 | awk '/vram\+/{print "0x"$6; exit}')"
@@ -133,7 +143,7 @@ if [ "${CHIP}" = "strix-point" ]; then
             *) return 1 ;;
         esac
     }
-    fw_plan="$("${FWPLAN_BIN}" "${FW_DIR}" gc_11_5_0 sdma_6_1_0.bin)" || { echo "fwplan failed"; exit 1; }
+    fw_plan="$("${FWPLAN_BIN}" "${FW_DIR}" "${FW_GC}" "${FW_SDMA}")" || { echo "fwplan failed"; exit 1; }
     while read -r fw_file fw_off fw_size fw_type; do
         case "${fw_file}" in \#*|"") continue ;; esac
         slot_pair="$(lookup_slot "${fw_type}")" || { echo "no fw_buf slot for type ${fw_type} (${fw_file})"; exit 1; }
@@ -234,7 +244,7 @@ for poll_idx in $(seq 1 38); do
 done
 printf '%s\n' "${regs_out}"
 
-if [ "${CHIP}" = "strix-point" ]; then
+if [ "${CHIP}" = "strix-point" ] || [ "${CHIP}" = "krackan" ]; then
     ic_out="$(run_phxctl regs 0xf840 0xf841 0xf844 0xf845 0xf84c 0xf84d 2>/dev/null)"
     read_ic_val() {
         local found_val

@@ -29,7 +29,7 @@ CORE_DAEMON_PLISTS = (
 )
 HDMI_DAEMON_PLIST = "org.strixarc.phxhdmid.plist"
 ICON_AGENT_PLIST = "local.iconwarmup.plist"
-SUPPORTED_GPU_IDS = ("150e", "1900")
+SUPPORTED_GPU_IDS = ("150e", "1900", "1114")
 
 KMUTIL_AUX_CMD = (
     "/usr/bin/kmutil",
@@ -247,7 +247,7 @@ def backup_first_archive(dry_run=False):
     print(f"[backup] first_archive prepared at {FIRST_ARCHIVE}")
 
 
-def print_opencore_checklist(include_tongfang_note):
+def print_opencore_checklist(include_tongfang_note, include_krackan_note=False):
     print("")
     print("== Required OpenCore EFI Checklist ==")
     print("  1. Add PhxBringup.kext (from kexts/PhxBringup.kext or efi-add/PhxBringup.kext) to EFI/OC/Kexts and config.plist Kernel->Add")
@@ -255,6 +255,8 @@ def print_opencore_checklist(include_tongfang_note):
     print("  3. Set NVRAM->Add->7C436110-AB2A-4BBB-A880-FE41995C9F82->boot-args to include:")
     print("       phxdebug=1 -amfipassbeta ipc_control_port_options=0")
     print("     (phxdebug=1 is MANDATORY for userspace firmware staging and bring-up)")
+    if include_krackan_note:
+        print("     Krackan Point (1002:1114) is not hardware-verified yet: also add -phxexperimental or PhxBringup will refuse to attach")
     print("  4. Set Misc->Security->SecureBootModel = Disabled")
     print("  5. Set NVRAM csr-active-config = 0x87F (7F080000) to permit third-party AuxKC kexts")
     if include_tongfang_note:
@@ -267,7 +269,7 @@ def cmd_status(_parsed_args):
     fw_bins = sorted(fw_dir.glob("*.bin")) if fw_dir.is_dir() else []
     print("== Strix Point Radeon macOS GPU Stack Status ==")
     print(f"macOS version      : {env_info['macos_version']} ({env_info['arch']})")
-    print(f"Detected AMD GPU   : {', '.join(env_info['detected_gpus']) if env_info['detected_gpus'] else 'none matched (1002:150E / 1002:1900)'}")
+    print(f"Detected AMD GPU   : {', '.join(env_info['detected_gpus']) if env_info['detected_gpus'] else 'none matched (1002:150E / 1002:1900 / 1002:1114)'}")
     print(f"SIP status         : {env_info['sip_status']}")
     print(f"boot-args          : {env_info['boot_args'] or '(empty)'}")
     print(f"phxdebug=1 active  : {'yes' if env_info['has_phxdebug'] else 'no'}")
@@ -306,7 +308,7 @@ def cmd_install(parsed_args):
     if not env_info["macos_version"].startswith("26."):
         print(f"WARN: detected macOS {env_info['macos_version']}; this stack targets macOS 26 (Tahoe)")
     if not env_info["detected_gpus"]:
-        print("WARN: no Radeon 880M/890M (1002:150E) or 780M (1002:1900) PCI device detected")
+        print("WARN: no Radeon 880M/890M (1002:150E), 780M (1002:1900) or 840M/860M (1002:1114) PCI device detected")
     if "enabled" in env_info["sip_status"].lower():
         print("WARN: SIP appears enabled; loading custom AuxKC kexts requires csr-active-config=0x87F")
     if not env_info["phxbringup_loaded"] or not env_info["has_phxdebug"]:
@@ -510,7 +512,8 @@ def cmd_install(parsed_args):
 
     run_cmd(["/usr/sbin/nvram", "phxfb-boot=1"], dry_run=dry_run)
     run_cmd(["/usr/sbin/nvram", "IONVRAM-FORCESYNCNOW-PROPERTY=phxfb-boot"], dry_run=dry_run)
-    print_opencore_checklist(parsed_args.with_tongfang_ec_note)
+    krackan_detected = any(gpu_id.lower() == "1002:1114" for gpu_id in env_info["detected_gpus"]) or env_info["phx_chip"] == "krackan"
+    print_opencore_checklist(parsed_args.with_tongfang_ec_note, include_krackan_note=krackan_detected)
     print("")
     print("Install step complete. Verify your OpenCore EFI items above, then reboot.")
     return 0

@@ -422,7 +422,7 @@ static int step_psp_and_smu(const char *gpu_dir)
     }
 
     char toc_path[512];
-    snprintf(toc_path, sizeof(toc_path), "%s/fw/psp_14_0_0_toc.bin", gpu_dir);
+    snprintf(toc_path, sizeof(toc_path), "%s/fw/%s", gpu_dir, chip->fw_psp_toc);
     if (stage_file(toc_path, 256, 2304, 0x0, NULL) != 0)
         return -1;
 
@@ -491,7 +491,7 @@ static int step_psp_and_smu(const char *gpu_dir)
     }
 
     char cmd[768];
-    snprintf(cmd, sizeof(cmd), "%s/phxctl/fwplan %s/fw gc_11_5_0 sdma_6_1_0.bin", gpu_dir, gpu_dir);
+    snprintf(cmd, sizeof(cmd), "%s/phxctl/fwplan %s/fw %s %s", gpu_dir, gpu_dir, chip->fw_gc, chip->fw_sdma);
     FILE *pipe = popen(cmd, "r");
     if (!pipe) {
         fprintf(stderr, "phxwake_fast: popen fwplan failed\n");
